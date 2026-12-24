@@ -1,0 +1,42 @@
+{
+  "name": "dsh-task-board",
+  "version": "0.1.0",
+  "description": "dsh-task-board：DSH 独立悬浮任务看板小窗。用一份任务 JSON 当单一数据源（默认 $DSH_HOME/task-board/board.json），约 320×420 的独立窗口可拖动、缩放、置顶、收起展开并记住位置大小；四组「正在做 / 这两天 / 以后做 / 已完成」，打勾沉底、可撤销、可删除 / 添加任务、文件变动自动刷新；主界面侧栏只留一个小入口。打开看板偶尔冒一句小彩蛋（同一天最多一次，可关）；真的用起来后求 Star 至多一次（点过不再弹，多插件共用）。",
+  "license": "MIT",
+  "author": "芝士仓鼠鼠",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "task-board",
+    "floating-window",
+    "plugin"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "lib/host.js",
+  "exports": {
+    ".": "./lib/host.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

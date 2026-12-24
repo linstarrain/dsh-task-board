@@ -1,0 +1,9 @@
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+
+# 运行数据与浏览器配置，不要提交
+task-board/
+edge-profile/
+*.tmp

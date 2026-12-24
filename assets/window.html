@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSH 任务看板</title>
+<style>
+  :root{
+    --bg1:#111521; --bg2:#191e2e;
+    --panel:rgba(255,255,255,.055); --panel2:rgba(255,255,255,.1);
+    --border:rgba(255,255,255,.085); --border2:rgba(255,255,255,.14);
+    --text:#e9ecf5; --muted:#98a1b6; --faint:#6e7890;
+    --accent:#7fb7ff; --accent2:#8d7bff; --danger:#ff7d8a;
+    --done:#7c8597; --shadow:0 3px 12px rgba(0,0,0,.22);
+    --input:rgba(0,0,0,.22);
+  }
+  @media (prefers-color-scheme: light){
+    :root{
+      --bg1:#f3f5fb; --bg2:#e8edf7;
+      --panel:rgba(255,255,255,.72); --panel2:rgba(255,255,255,.98);
+      --border:rgba(35,45,80,.11); --border2:rgba(35,45,80,.18);
+      --text:#1b2334; --muted:#667089; --faint:#98a1b4;
+      --accent:#3674d6; --accent2:#6854d9; --danger:#cf3b4d;
+      --done:#8a93a6; --shadow:0 3px 10px rgba(45,60,100,.09);
+      --input:rgba(255,255,255,.88);
+    }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden}
+  body{
+    font:13px/1.4 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+    color:var(--text);
+    background:linear-gradient(160deg,var(--bg1),var(--bg2));
+    -webkit-font-smoothing:antialiased;
+    user-select:none;
+  }
+  #app{height:100%;display:flex;flex-direction:column;min-height:0}
+  .tbar{
+    flex:none;height:40px;display:flex;align-items:center;justify-content:space-between;
+    gap:8px;padding:0 8px 0 11px;border-bottom:1px solid var(--border);
+    background:rgba(255,255,255,.028);
+  }
+  .ttl{display:flex;align-items:center;gap:6px;min-width:0;font-weight:600;letter-spacing:.2px}
+  .ttl .ico{font-size:14px;line-height:1}
+  .ttl .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .badge{
+    flex:none;min-width:18px;height:17px;padding:0 5px;border-radius:9px;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:10.5px;font-weight:600;color:var(--accent);
+    background:color-mix(in srgb,var(--accent) 16%,transparent);
+    border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);
+  }
+  .acts{display:flex;align-items:center;gap:1px;flex:none}
+  .iconbtn{
+    width:25px;height:25px;border:0;border-radius:7px;background:transparent;color:var(--muted);
+    cursor:pointer;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;
+    transition:background .15s,color .15s;padding:0;
+  }
+  .iconbtn:hover{background:var(--panel2);color:var(--text)}
+  .iconbtn.on{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+  .iconbtn:focus-visible,.addbtn:focus-visible,input:focus-visible,.ghead:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:1px}
+  .iconbtn.spin{animation:spin .55s linear}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .banner{
+    flex:none;margin:6px 10px 0;padding:6px 8px;border-radius:8px;font-size:11px;line-height:1.4;
+    color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent);
+    border:1px solid color-mix(in srgb,var(--danger) 22%,transparent);
+    user-select:text;word-break:break-word;
+  }
+  main{flex:1;min-height:0;overflow-y:auto;padding:7px 9px 4px;scrollbar-width:thin;scrollbar-color:var(--border2) transparent}
+  main::-webkit-scrollbar{width:6px}
+  main::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+
+  .group{
+    margin:0 0 7px;border-radius:10px;background:var(--panel);border:1px solid var(--border);
+    box-shadow:var(--shadow);overflow:hidden;
+  }
+  .group:last-child{margin-bottom:2px}
+  .ghead{
+    width:100%;display:flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;
+    background:transparent;border:0;color:inherit;font:inherit;text-align:left;
+    cursor:default;user-select:none;
+  }
+  .done-group .ghead{cursor:pointer}
+  .done-group .ghead:hover{background:var(--panel2)}
+  .gtitle{flex:1;min-width:0;font-size:12px;font-weight:600;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gcount{
+    flex:none;min-width:17px;height:16px;padding:0 5px;border-radius:8px;
+    display:inline-flex;align-items:center;justify-content:center;
+    font-size:10px;color:var(--muted);background:var(--panel2);font-weight:500;
+  }
+  .chev{flex:none;width:15px;text-align:center;color:var(--faint);font-size:11px;transition:transform .18s}
+  .done-group.collapsed .chev{transform:rotate(-90deg)}
+  .done-group.collapsed .items{display:none}
+  .items{padding:0 5px 4px}
+  .item{
+    display:flex;align-items:flex-start;gap:7px;padding:5px 4px 5px 5px;border-radius:7px;
+    border-top:1px solid var(--border);transition:background .12s;
+  }
+  .items .item:first-child{border-top-color:transparent}
+  .item:hover{background:var(--panel2)}
+  .cbwrap{display:flex;align-items:center;justify-content:center;width:18px;height:19px;flex:none;margin-top:1px;cursor:pointer}
+  .cb{
+    appearance:none;-webkit-appearance:none;width:14px;height:14px;margin:0;flex:none;
+    border-radius:4px;border:1.5px solid var(--border2);background:transparent;cursor:pointer;
+    position:relative;transition:background .12s,border-color .12s;
+  }
+  .cb:hover{border-color:var(--accent)}
+  .cb:checked{background:var(--accent);border-color:var(--accent)}
+  .cb:checked::after{
+    content:"";position:absolute;left:3.5px;top:1px;width:4px;height:7px;
+    border:solid #0e1422;border-width:0 1.8px 1.8px 0;transform:rotate(42deg);
+  }
+  .itext{flex:1;min-width:0;font-size:12.5px;line-height:1.42;word-break:break-word;user-select:text}
+  .item.done .itext{text-decoration:line-through;color:var(--done);text-decoration-thickness:1px}
+  .item.done{opacity:.82}
+  .del{
+    flex:none;width:20px;height:20px;margin-top:0;border:0;border-radius:6px;padding:0;
+    background:transparent;color:var(--faint);font-size:14px;line-height:1;cursor:pointer;
+    opacity:.42;transition:opacity .12s,color .12s,background .12s,width .12s;
+  }
+  .item:hover .del,.del:focus-visible{opacity:1}
+  .del:hover{color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)}
+  .del.armed{width:30px;font-size:10px;color:var(--danger);background:color-mix(in srgb,var(--danger) 16%,transparent);opacity:1}
+  .empty{padding:4px 8px 8px 9px;color:var(--faint);font-size:11px}
+  .done-group{background:color-mix(in srgb,var(--panel) 72%,transparent)}
+  .done-group .item{padding-top:4px;padding-bottom:4px}
+
+  .addbar{
+    flex:none;display:flex;gap:6px;align-items:center;padding:7px 9px 9px;border-top:1px solid var(--border);
+    background:rgba(255,255,255,.025);
+  }
+  .addbar input{
+    flex:1;min-width:0;height:30px;padding:0 9px;border-radius:8px;border:1px solid var(--border);
+    background:var(--input);color:var(--text);font:12.5px/1.3 inherit;outline:none;user-select:text;
+  }
+  .addbar input::placeholder{color:var(--faint)}
+  .addbar input:focus{border-color:color-mix(in srgb,var(--accent) 62%,var(--border))}
+  .addbtn{
+    flex:none;width:30px;height:30px;border-radius:8px;border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);
+    background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent);
+    font-size:17px;line-height:1;cursor:pointer;padding:0;transition:background .12s,opacity .12s;
+  }
+  .addbtn:hover{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+  .addbtn:disabled{opacity:.45;cursor:default}
+
+  #toast{
+    position:fixed;left:9px;right:9px;bottom:48px;z-index:20;display:flex;align-items:center;gap:8px;
+    padding:7px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--border2);
+    box-shadow:var(--shadow);font-size:11.5px;line-height:1.35;backdrop-filter:blur(8px);
+  }
+  #toastText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #toastUndo{
+    flex:none;border:0;background:transparent;color:var(--accent);font:inherit;font-weight:600;
+    cursor:pointer;padding:1px 3px;border-radius:4px;
+  }
+  #toastUndo:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+
+  #eggNote{
+    position:fixed;left:9px;right:9px;bottom:84px;z-index:19;display:flex;align-items:flex-start;gap:8px;
+    padding:7px 10px;border-radius:10px;background:var(--panel2);border:1px solid var(--border2);
+    box-shadow:var(--shadow);font-size:11.5px;line-height:1.4;backdrop-filter:blur(8px);color:var(--muted);
+  }
+  #eggNote .eggTxt{flex:1;min-width:0}
+  #eggOff{border:0;background:transparent;color:var(--faint);font:inherit;font-size:10.5px;cursor:pointer;padding:0 2px;text-decoration:underline;flex:none}
+  #starCard{
+    position:fixed;left:9px;right:9px;bottom:48px;z-index:21;padding:9px 10px 9px;border-radius:11px;
+    background:var(--panel2);border:1px solid var(--border2);box-shadow:var(--shadow);
+    backdrop-filter:blur(8px);font-size:11.5px;line-height:1.45;color:var(--text);
+  }
+  #starCard .starT{font-weight:600;margin-bottom:2px}
+  #starCard .starB{color:var(--muted);margin-bottom:6px}
+  #starCard .starA{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  #starCard a,#starCard button{
+    display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 9px;border-radius:7px;
+    font:inherit;font-size:11px;cursor:pointer;text-decoration:none;border:1px solid var(--border2);background:transparent;color:var(--text);
+  }
+  #starCard a{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent);font-weight:600}
+
+  body.collapsed{display:flex;align-items:flex-start;justify-content:center}
+  body.collapsed #app{height:auto;width:100%}
+  body.collapsed .tbar{height:36px;border-bottom:0;background:transparent}
+  body.collapsed #board,body.collapsed #addbar,body.collapsed #banner,body.collapsed #toast,body.collapsed #eggNote,body.collapsed #starCard{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="tbar">
+    <div class="ttl"><span class="ico" aria-hidden="true">📋</span><span class="name">任务看板</span><span id="count" class="badge" title="未完成条数">…</span></div>
+    <div class="acts">
+      <button id="pinBtn" class="iconbtn on" type="button" title="已置顶（点击取消）" aria-label="切换置顶" aria-pressed="true">📌</button>
+      <button id="refreshBtn" class="iconbtn" type="button" title="立即刷新" aria-label="刷新">⟳</button>
+      <button id="collapseBtn" class="iconbtn" type="button" title="收起成小条" aria-label="收起">▴</button>
+    </div>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+  <main id="board" aria-live="polite"></main>
+  <footer class="addbar" id="addbar">
+    <input id="addInput" type="text" maxlength="120" placeholder="加一条到「这两天」…" aria-label="添加任务到这两天" autocomplete="off">
+    <button id="addBtn" class="addbtn" type="button" title="添加" aria-label="添加任务">＋</button>
+  </footer>
+  <div id="toast" hidden><span id="toastText"></span><button id="toastUndo" type="button" hidden>撤销</button></div>
+  <div id="eggNote" hidden><span id="eggText" class="eggTxt"></span><button id="eggOff" type="button">不再显示</button></div>
+  <div id="starCard" hidden>
+    <div class="starT">看板还顺手吗？</div>
+    <div class="starB">如果这个小窗帮你记住了事，去 GitHub 点个 Star 就是最好的鼓励（只问这一次）。</div>
+    <div class="starA">
+      <a id="starGo" target="_blank" rel="noreferrer">去点个 Star</a>
+      <button id="starOk" type="button">知道了</button>
+    </div>
+  </div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const TOKEN = '__DSH_TOKEN__';
+  const SESSION = '__DSH_SESSION__';
+  const WID = new URLSearchParams(location.search).get('wid') || '';
+  const apiUrl = (p) => p + (p.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(TOKEN) + '&wid=' + encodeURIComponent(WID);
+  const $ = (id) => document.getElementById(id);
+  const boardEl = $('board');
+  const bannerEl = $('banner');
+  const countEl = $('count');
+  const pinBtn = $('pinBtn');
+  const refreshBtn = $('refreshBtn');
+  const collapseBtn = $('collapseBtn');
+  const addInput = $('addInput');
+  const addBtn = $('addBtn');
+  const toastEl = $('toast');
+  const toastText = $('toastText');
+  const toastUndo = $('toastUndo');
+
+  let board = null;
+  let hash = '';
+  let alwaysOnTop = true;
+  let collapsed = false;
+  let doneCollapsed = localStorage.getItem('dsh-task-board:done-collapsed') !== '0';
+  let busy = false;
+  let pollTimer = null;
+  let hbTimer = null;
+  let moveTimer = null;
+  let toastTimer = null;
+  let undoAction = null;
+  let lastError = '';
+  let lastMoveSig = '';
+  let startedAt = Date.now();
+
+  /* ── 小彩蛋（2026-12-25）────────────────────────────────────────────
+     · 打开看板时同一天最多中一次（1/4 概率）在底部冒一句小话；
+     · 不弹窗、不发声、不挡输入；点「不再显示」写 localStorage（几个插件共用）。
+     ──────────────────────────────────────────────────────────────── */
+  const EGG_KEY = 'dsh-egg:v1:dsh-task-board'
+  const EGG_OFF_KEY = 'dsh-egg:v1:off'
+  const EGG_LINES = ['一条一条做完，今天就没白过 🐹']
+  function eggToday() {
+    const d = new Date()
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate()
+  }
+  function maybeEgg() {
+    try {
+      const note = $('eggNote'), txt = $('eggText')
+      if (!note || !txt) return
+      if (localStorage.getItem(EGG_OFF_KEY)) return
+      if (localStorage.getItem(EGG_KEY) === eggToday()) return
+      if (Math.random() >= 0.25) return
+      localStorage.setItem(EGG_KEY, eggToday())
+      txt.textContent = EGG_LINES[Math.floor(Math.random() * EGG_LINES.length)]
+      note.hidden = false
+      $('eggOff').addEventListener('click', () => {
+        try { localStorage.setItem(EGG_OFF_KEY, '1') } catch {}
+        note.hidden = true
+      }, { once: true })
+    } catch {}
+  }
+
+  /* ── 求 Star 小卡片（2026-12-25）────────────────────────────────────
+     · 只在真的用起来了（加了一条 / 打勾 / 删了一条）之后提，一辈子至多一次；
+     · 卡片一亮就记 shown（刷新 / 重启不再弹）；点过任一按钮后几个插件共用不再提醒。
+     ──────────────────────────────────────────────────────────────── */
+  const STAR_KEY = 'dsh-star-prompt:v1:dsh-task-board'
+  const STAR_SHARED_KEY = 'dsh-star-prompt:v1:shared'
+  const STAR_URL = 'https://github.com/linstarrain/dsh-task-board'
+  function starAlreadyDone() {
+    try {
+      if (localStorage.getItem(STAR_KEY) || localStorage.getItem(STAR_SHARED_KEY)) return true
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i)
+        if (k && k.indexOf('dsh-star-prompt:v1:') === 0 && k !== STAR_KEY && k !== STAR_SHARED_KEY && localStorage.getItem(k)) return true
+      }
+    } catch {}
+    return false
+  }
+  function starMarkShown() {
+    try { if (!localStorage.getItem(STAR_KEY)) localStorage.setItem(STAR_KEY, JSON.stringify({ shown: true, at: new Date().toISOString() })) } catch {}
+  }
+  function starMarkDone(choice) {
+    const data = JSON.stringify({ done: true, choice: choice, at: new Date().toISOString() })
+    try { localStorage.setItem(STAR_KEY, data); localStorage.setItem(STAR_SHARED_KEY, data) } catch {}
+    const card = $('starCard')
+    if (card) card.hidden = true
+  }
+  function maybeStar() {
+    try {
+      if (starAlreadyDone()) return
+      const card = $('starCard')
+      if (!card) return
+      starMarkShown()
+      const go = $('starGo')
+      if (go) go.href = STAR_URL
+      card.hidden = false
+    } catch {}
+  }
+
+  function shortText(t, n = 18) {
+    const s = String(t || '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n) + '…' : s;
+  }
+  function showBanner(msg) {
+    lastError = String(msg || '');
+    if (!lastError) { bannerEl.hidden = true; bannerEl.textContent = ''; return; }
+    bannerEl.hidden = false;
+    bannerEl.textContent = lastError;
+  }
+  function showToast(text, action) {
+    undoAction = action || null;
+    toastText.textContent = text;
+    toastUndo.hidden = !undoAction;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, 6000);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toastEl.hidden = true;
+    undoAction = null;
+  }
+  function applyMeta(res) {
+    if (typeof res.alwaysOnTop === 'boolean') {
+      alwaysOnTop = res.alwaysOnTop;
+      pinBtn.classList.toggle('on', alwaysOnTop);
+      pinBtn.textContent = '📌';
+      pinBtn.title = alwaysOnTop ? '已置顶（点击取消）' : '未置顶（点击置顶）';
+      pinBtn.setAttribute('aria-pressed', alwaysOnTop ? 'true' : 'false');
+    }
+  }
+  function setCollapsed(v, fromHost) {
+    collapsed = !!v;
+    document.body.classList.toggle('collapsed', collapsed);
+    collapseBtn.textContent = collapsed ? '▾' : '▴';
+    collapseBtn.title = collapsed ? '展开' : '收起成小条';
+    collapseBtn.setAttribute('aria-label', collapsed ? '展开' : '收起');
+    if (collapsed) hideToast();
+  }
+
+  async function api(path, body) {
+    const opt = body === undefined
+      ? { method: 'GET', cache: 'no-store' }
+      : { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    const r = await fetch(apiUrl(path), opt);
+    let j = null;
+    try { j = await r.json() } catch {}
+    if (!j) throw new Error('本地看板服务没有响应（' + r.status + '）');
+    if (!j.ok) throw new Error(j.error || ('请求失败 ' + r.status));
+    return j;
+  }
+  function applyBoardResponse(res) {
+    if (res.hash) hash = res.hash;
+    if (res.board) board = res.board;
+    applyMeta(res);
+    showBanner('');
+    render();
+  }
+
+  function makeRow(item, groupId) {
+    const row = document.createElement('div');
+    row.className = 'item' + (item.done ? ' done' : '');
+    row.dataset.id = String(item.id);
+    row.dataset.group = groupId;
+
+    const cbwrap = document.createElement('label');
+    cbwrap.className = 'cbwrap';
+    cbwrap.title = item.done ? '点一下放回去' : '点一下完成并沉到「已完成」';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'cb';
+    cb.checked = !!item.done;
+    cb.setAttribute('aria-label', (item.done ? '取消完成：' : '完成：') + item.text);
+    cb.addEventListener('change', () => toggleItem(item, groupId, cb.checked, cb));
+    cbwrap.appendChild(cb);
+
+    const txt = document.createElement('span');
+    txt.className = 'itext';
+    txt.textContent = item.text;
+    txt.title = item.text;
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'del';
+    del.textContent = '×';
+    del.title = '删除';
+    del.setAttribute('aria-label', '删除：' + item.text);
+    del.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (del.dataset.armed === '1') {
+        clearTimeout(del._armTimer);
+        removeItem(item, groupId);
+        return;
+      }
+      del.dataset.armed = '1';
+      del.classList.add('armed');
+      del.textContent = '删?';
+      del.title = '再点一次删除';
+      clearTimeout(del._armTimer);
+      del._armTimer = setTimeout(() => {
+        if (!del.isConnected) return;
+        del.dataset.armed = '0';
+        del.classList.remove('armed');
+        del.textContent = '×';
+        del.title = '删除';
+      }, 2600);
+    });
+
+    row.append(cbwrap, txt, del);
+    return row;
+  }
+
+  function makeGroup(group, items, opts = {}) {
+    const sec = document.createElement('section');
+    sec.className = 'group' + (opts.done ? ' done-group' : '') + (opts.collapsed ? ' collapsed' : '');
+    sec.dataset.group = group.id;
+    const head = document.createElement(opts.done ? 'button' : 'div');
+    head.className = 'ghead';
+    if (opts.done) {
+      head.type = 'button';
+      head.title = doneCollapsed ? '点击展开已完成' : '点击折叠已完成';
+      head.setAttribute('aria-expanded', doneCollapsed ? 'false' : 'true');
+      head.addEventListener('click', () => {
+        doneCollapsed = !doneCollapsed;
+        localStorage.setItem('dsh-task-board:done-collapsed', doneCollapsed ? '1' : '0');
+        render();
+      });
+    }
+    const title = document.createElement('span');
+    title.className = 'gtitle';
+    title.textContent = group.title;
+    const cnt = document.createElement('span');
+    cnt.className = 'gcount';
+    cnt.textContent = String(items.length);
+    head.append(title, cnt);
+    if (opts.done) {
+      const chev = document.createElement('span');
+      chev.className = 'chev';
+      chev.textContent = '▾';
+      head.appendChild(chev);
+    }
+    sec.appendChild(head);
+    const list = document.createElement('div');
+    list.className = 'items';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty';
+      empty.textContent = opts.done ? '还没有完成的' : '（空）';
+      list.appendChild(empty);
+    } else {
+      for (const item of items) list.appendChild(makeRow(item, opts.rowGroup || group.id));
+    }
+    sec.appendChild(list);
+    return sec;
+  }
+
+  function render() {
+    if (!board) return;
+    const 标准顺序 = ['doing', 'today', 'later'];
+    const byId = new Map(board.groups.map((g) => [g.id, g]));
+    const active = [];
+    for (const id of 标准顺序) { const g = byId.get(id); if (g) active.push(g); }
+    for (const g of board.groups) if (!标准顺序.includes(g.id) && g.id !== 'done') active.push(g);
+    const doneGroup = byId.get('done') || { id: 'done', title: '已完成', items: [] };
+
+    const activeRows = active.map((g) => ({ group: g, items: g.items.filter((it) => it.done !== true) }));
+    const completed = [];
+    for (const it of doneGroup.items) completed.push(it);
+    for (const g of active) for (const it of g.items) if (it.done === true) completed.push(it);
+
+    const activeTotal = activeRows.reduce((n, x) => n + x.items.length, 0);
+    countEl.textContent = String(activeTotal);
+    countEl.title = `未完成 ${activeTotal} 条 · 已完成 ${completed.length} 条`;
+
+    boardEl.textContent = '';
+    for (const { group, items } of activeRows) boardEl.appendChild(makeGroup(group, items));
+    boardEl.appendChild(makeGroup(doneGroup, completed, { done: true, collapsed: doneCollapsed }));
+  }
+
+  async function refresh(manual) {
+    if (manual) {
+      refreshBtn.classList.remove('spin');
+      void refreshBtn.offsetWidth;
+      refreshBtn.classList.add('spin');
+    }
+    try {
+      const res = await api('/api/board');
+      applyMeta(res);
+      if (!board && res.collapsed === true) setCollapsed(true, true);
+      if (res.hash !== hash || !board) applyBoardResponse(res);
+      else showBanner('');
+    } catch (e) {
+      showBanner(String(e && e.message || e) + '（稍后自动重试）');
+    }
+  }
+
+  async function toggleItem(item, groupId, targetDone, cb) {
+    if (busy) { if (cb) cb.checked = !targetDone; return; }
+    busy = true;
+    try {
+      const res = await api('/api/toggle', { id: item.id, done: targetDone });
+      applyBoardResponse(res);
+      maybeStar()
+      if (targetDone) showToast(`已完成：${shortText(item.text)}`, { type: 'toggle', id: item.id, done: false });
+      else showToast(`已放回：${shortText(item.text)}`, null);
+    } catch (e) {
+      if (cb) cb.checked = !targetDone;
+      showToast('操作失败：' + String(e && e.message || e), null);
+    } finally { busy = false; }
+  }
+
+  async function removeItem(item, groupId) {
+    if (busy) return;
+    busy = true;
+    try {
+      const res = await api('/api/delete', { id: item.id });
+      applyBoardResponse(res);
+      maybeStar()
+      if (res.removed) showToast(`已删除：${shortText(item.text)}`, { type: 'delete', item: res.removed.item, group: res.removed.group, index: res.removed.index });
+      else showToast('已删除', null);
+    } catch (e) {
+      showToast('删除失败：' + String(e && e.message || e), null);
+    } finally { busy = false; }
+  }
+
+  async function addTask() {
+    const text = addInput.value.replace(/\s+/g, ' ').trim();
+    if (!text) { addInput.focus(); return; }
+    if (addBtn.disabled) return;
+    addBtn.disabled = true;
+    try {
+      const res = await api('/api/add', { text, group: 'today' });
+      addInput.value = '';
+      applyBoardResponse(res);
+      maybeStar()
+      showToast(`已加到「这两天」：${shortText(text)}`, null);
+      const rows = boardEl.querySelectorAll('.group[data-group="today"] .item');
+      if (rows.length) rows[rows.length - 1].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } catch (e) {
+      showToast('添加失败：' + String(e && e.message || e), null);
+    } finally { addBtn.disabled = false; }
+  }
+
+  toastUndo.addEventListener('click', async () => {
+    const act = undoAction;
+    if (!act || busy) return;
+    busy = true;
+    try {
+      let res;
+      if (act.type === 'toggle') res = await api('/api/toggle', { id: act.id, done: act.done });
+      else if (act.type === 'delete') res = await api('/api/restore', { item: act.item, group: act.group, index: act.index });
+      if (res) applyBoardResponse(res);
+      hideToast();
+    } catch (e) {
+      showToast('撤销失败：' + String(e && e.message || e), null);
+    } finally { busy = false; }
+  });
+
+  pinBtn.addEventListener('click', async () => {
+    const next = !alwaysOnTop;
+    try {
+      const res = await api('/api/action', { action: 'topmost', value: next });
+      applyMeta(res);
+      showToast(res.alwaysOnTop ? '已置顶' : '已取消置顶', null);
+    } catch (e) { showToast('置顶切换失败：' + String(e && e.message || e), null); }
+  });
+
+  collapseBtn.addEventListener('click', async () => {
+    const next = !collapsed;
+    setCollapsed(next, false);
+    try {
+      const res = await api('/api/action', { action: 'collapse', value: next });
+      if (typeof res.collapsed === 'boolean' && res.collapsed !== collapsed) setCollapsed(res.collapsed, true);
+    } catch (e) {
+      // 窗口没缩下去也至少把内容收起；点展开仍可恢复
+      showToast('窗口收起没完全成功：' + String(e && e.message || e), null);
+    }
+  });
+
+  refreshBtn.addEventListener('click', () => refresh(true));
+  addBtn.addEventListener('click', addTask);
+  addInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addTask(); }
+  });
+
+  async function pollOnce() {
+    if (document.hidden) return;
+    try {
+      const res = await api('/api/board');
+      applyMeta(res);
+      if (!board || res.hash !== hash) applyBoardResponse(res);
+      else showBanner('');
+    } catch (e) {
+      showBanner(String(e && e.message || e) + '（稍后自动重试）');
+    }
+  }
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    pollTimer = setTimeout(async () => {
+      await pollOnce();
+      schedulePoll();
+    }, 1000);
+  }
+
+  async function heartbeat() {
+    try {
+      const r = await fetch(apiUrl('/api/heartbeat'), { method: 'POST', cache: 'no-store' });
+      const j = await r.json();
+      if (j && j.stale) {
+        showBanner('看板服务已重启，请从 DSH 侧栏重新打开任务看板');
+        return;
+      }
+      if (j && j.ok) applyMeta(j);
+    } catch {}
+  }
+
+  function currentSig() {
+    return [Math.round(window.screenX || 0), Math.round(window.screenY || 0), Math.round(window.outerWidth || 0), Math.round(window.outerHeight || 0)].join(',');
+  }
+  function reportMove() {
+    const sig = currentSig();
+    if (!lastMoveSig || sig === lastMoveSig) { lastMoveSig = sig; return; }
+    lastMoveSig = sig;
+    fetch(apiUrl('/api/moved'), {
+      method: 'POST', cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ collapsed }),
+    }).catch(() => {});
+  }
+  function startTimers() {
+    schedulePoll();
+    hbTimer = setInterval(heartbeat, 2000);
+    lastMoveSig = currentSig();
+    moveTimer = setInterval(reportMove, 750);
+    window.addEventListener('resize', reportMove);
+  }
+  function closeBeacon() {
+    try { navigator.sendBeacon(apiUrl('/api/closed'), new Blob([], { type: 'application/json' })); } catch {}
+  }
+  window.addEventListener('pagehide', closeBeacon);
+  window.addEventListener('beforeunload', closeBeacon);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { heartbeat(); pollOnce(); } });
+
+  window.__dshTaskBoardDebug = {
+    state: () => ({ board, hash, alwaysOnTop, collapsed, doneCollapsed, lastError, busy, session: SESSION }),
+    refresh: () => refresh(false),
+    pollOnce,
+    setCollapsed: (v) => setCollapsed(v),
+  };
+
+  refresh(false);
+  heartbeat();
+  startTimers();
+  maybeEgg();
+  $('starGo').addEventListener('click', () => starMarkDone('star'));
+  $('starOk').addEventListener('click', () => starMarkDone('dismiss'));
+})();
+</script>
+</body>
+</html>
